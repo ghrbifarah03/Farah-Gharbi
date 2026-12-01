@@ -1,6 +1,7 @@
 pipeline {
     agent any
     stages {
+        // Git
         stage('Checkout') {
             steps {
                 git branch: 'main',
@@ -8,11 +9,54 @@ pipeline {
                     url: 'https://github.com/ghrbifarah03/Farah-Gharbi.git'
             }
         }
+        // Build & Test Maven
         stage('Build Maven') {
             steps {
                 dir('backend/backend') {
-                    sh 'mvn compile'
+                    sh 'mvn package -DskipTests'
                 }
+            }
+        }
+        // 1. Création de l'image Docker
+        stage('Docker Build') {
+            steps {
+                dir('backend/backend') {
+                    sh 'docker build -t backend-app:latest .'
+                }
+            }
+        }
+        // 2. Publication de l'image Docker (registre privé, credentials Jenkins)
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
+                    sh 'docker tag backend-app:latest ghrbifarah/backend-app:latest'
+                    sh 'docker push ghrbifarah/backend-app:latest'
+                }
+            }
+        }
+        // 3. Lancement du conteneur MySQL
+        stage('Deploy MySQL') {
+            steps {
+                sh 'docker rm -f mysql || true'
+                sh 'docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=root mysql'
+            }
+        }
+        // 4. Déploiement du backend
+        stage('Deploy backend-app') {
+            steps {
+                sh 'docker stop backend-app || true'
+                sh 'docker rm backend-app || true'
+                sh 'docker pull ghrbifarah/backend-app:latest'
+                sh 'docker run -d --name backend-app -p 8080:8080 ghrbifarah/backend-app:latest'
+            }
+        }
+        // 5. Vérification du déploiement
+        stage('Verify') {
+            steps {
+                sh 'docker ps'
+                sh 'docker logs backend-app'
             }
         }
     }
