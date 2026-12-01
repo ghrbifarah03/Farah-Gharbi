@@ -39,8 +39,13 @@ pipeline {
         // 3. Lancement du conteneur MySQL
         stage('Deploy MySQL') {
             steps {
+                sh 'docker network create app-net || true'
                 sh 'docker rm -f mysql || true'
-                sh 'docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=root mysql'
+                sh '''docker run -d --name mysql --network app-net \
+                      -e MYSQL_ROOT_PASSWORD=root \
+                      -e MYSQL_DATABASE=test_db \
+                      mysql'''
+                sh 'sleep 25'
             }
         }
         // 4. Déploiement du backend
@@ -49,12 +54,17 @@ pipeline {
                 sh 'docker stop backend-app || true'
                 sh 'docker rm backend-app || true'
                 sh 'docker pull ghrbifarah/backend-app:latest'
-                sh 'docker run -d --name backend-app -p 8080:8080 ghrbifarah/backend-app:latest'
+                sh '''docker run -d --name backend-app --network app-net -p 8080:8080 \
+                      -e SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/test_db \
+                      -e SPRING_DATASOURCE_USERNAME=root \
+                      -e SPRING_DATASOURCE_PASSWORD=root \
+                      ghrbifarah/backend-app:latest'''
             }
         }
         // 5. Vérification du déploiement
         stage('Verify') {
             steps {
+                sh 'sleep 20'
                 sh 'docker ps'
                 sh 'docker logs backend-app'
             }
