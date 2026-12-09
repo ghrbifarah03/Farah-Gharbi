@@ -4,6 +4,8 @@ import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backend.entity.Equipe;
 import tn.esprit.backend.service.IEquipeService;
+import tn.esprit.backend.dto.EquipeDto;
+import tn.esprit.backend.entity.Entreprise;
 
 import java.util.List;
 
@@ -15,14 +17,26 @@ public class EquipeController {
 
     IEquipeService equipeService;
 
-    @PostMapping("/add")
-    public Equipe addEquipe(@RequestBody Equipe equipe) {
-        return equipeService.addEquipe(equipe);
+     @PostMapping("/add")
+    public Equipe addEquipe(@RequestBody EquipeDto dto) {
+        return equipeService.addEquipe(toEntity(dto));
     }
 
-    @PutMapping("/update")
-    public Equipe updateEquipe(@RequestBody Equipe equipe) {
-        return equipeService.updateEquipe(equipe);
+   @PutMapping("/update")
+    public Equipe updateEquipe(@RequestBody EquipeDto dto) {
+        return equipeService.updateEquipe(toEntity(dto));
+    }
+    private Equipe toEntity(EquipeDto dto) {
+        Equipe equipe = new Equipe();
+        equipe.setId(dto.id());
+        equipe.setNom(dto.nom());
+        equipe.setSpecialite(dto.specialite());
+        if (dto.entreprise() != null) {
+            Entreprise entreprise = new Entreprise();
+            entreprise.setId(dto.entreprise().id());
+            equipe.setEntreprise(entreprise);
+        }
+        return equipe;
     }
 
     @DeleteMapping("/delete/{id}")
