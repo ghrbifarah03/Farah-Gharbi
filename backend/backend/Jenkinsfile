@@ -63,6 +63,8 @@ pipeline {
                     sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
                     sh 'docker tag backend-app:latest ghrbifarah/backend-app:latest'
                     sh 'docker push ghrbifarah/backend-app:latest'
+                    sh 'docker tag mysql:latest ghrbifarah/mysql:latest'
+                    sh 'docker push ghrbifarah/mysql:latest'
                 }
             }
         }
