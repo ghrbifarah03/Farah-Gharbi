@@ -1,7 +1,7 @@
 pipeline {
     agent any
     stages {
-        // Git
+        //1 Git
         stage('Checkout') {
             steps {
                 git branch: 'main',
@@ -9,7 +9,7 @@ pipeline {
                     url: 'https://github.com/ghrbifarah03/Farah-Gharbi.git'
             }
         }
-        // Build
+        //2 Build
         stage('Build Maven') {
             steps {
                 dir('backend/backend') {
@@ -17,7 +17,19 @@ pipeline {
                 }
             }
         }
-        // Test unitaire
+        //3 Lancement du conteneur MySQL
+        stage('Deploy MySQL') {
+            steps {
+                sh 'docker network create app-net || true'
+                sh 'docker rm -f mysql || true'
+                sh '''docker run -d --name mysql --network app-net -p 3306:3306 \
+                      -e MYSQL_ROOT_PASSWORD=root \
+                      -e MYSQL_DATABASE=test_db \
+                      mysql'''
+                sh 'sleep 30'
+            }
+        }
+        //4 Test unitaire
         stage('Test unitaire') {
             steps {
                 dir('backend/backend') {
@@ -25,7 +37,7 @@ pipeline {
                 }
             }
         }
-        // Qualité de code (SonarQube)
+        //5 Qualité de code (SonarQube)
         stage('Qualité de code (SonarQube)') {
             steps {
                 dir('backend/backend') {
@@ -35,7 +47,7 @@ pipeline {
                 }
             }
         }
-        // 1. Création de l'image Docker
+        //6 Création de l'image Docker
         stage('Docker Build') {
             steps {
                 dir('backend/backend') {
@@ -43,7 +55,7 @@ pipeline {
                 }
             }
         }
-        // 2. Publication de l'image Docker
+        //7 Publication de l'image Docker
         stage('Docker Push') {
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
@@ -54,19 +66,8 @@ pipeline {
                 }
             }
         }
-        // 3. Lancement du conteneur MySQL
-        stage('Deploy MySQL') {
-            steps {
-                sh 'docker network create app-net || true'
-                sh 'docker rm -f mysql || true'
-                sh '''docker run -d --name mysql --network app-net -p 3306:3306 \
-                      -e MYSQL_ROOT_PASSWORD=root \
-                      -e MYSQL_DATABASE=test_db \
-                      mysql'''
-                sh 'sleep 25'
-            }
-        }
-        // 4. Déploiement du backend
+
+        //8 Déploiement du backend
         stage('Deploy backend-app') {
             steps {
                 sh 'docker stop backend-app || true'
@@ -79,7 +80,7 @@ pipeline {
                       ghrbifarah/backend-app:latest'''
             }
         }
-        // 5. Vérification du déploiement
+        //9 Vérification du déploiement
         stage('Verify') {
             steps {
                 sh 'sleep 20'
