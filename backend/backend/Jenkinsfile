@@ -9,6 +9,27 @@ pipeline {
                     url: 'https://github.com/ghrbifarah03/Farah-Gharbi.git'
             }
         }
+
+// Test unitaire
+        stage('Test unitaire') {
+            steps {
+                dir('backend/backend') {
+                    sh 'mvn test'
+                }
+            }
+        }
+        // Qualité de code (SonarQube)
+        stage('Qualité de code (SonarQube)') {
+            steps {
+                dir('backend/backend') {
+                    withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
+                        sh 'mvn sonar:sonar -Dsonar.host.url=http://localhost:9000 -Dsonar.token=$SONAR_TOKEN'
+                    }
+                }
+            }
+        }
+
+
         // Build & Test Maven
         stage('Build Maven') {
             steps {
