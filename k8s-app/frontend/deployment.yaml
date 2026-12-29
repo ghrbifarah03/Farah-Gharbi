@@ -15,9 +15,11 @@ spec:
       labels:
         app: frontend
     spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
       containers:
         - name: frontend
-          image: angular-frontend:1.0
+          image: ghrbifarah/frontend-app:IMAGE_TAG
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4200
@@ -25,6 +27,6 @@ spec:
             httpGet:
               path: /
               port: 4200
-            initialDelaySeconds: 30
+            initialDelaySeconds: 5
             periodSeconds: 10
             failureThreshold: 12
