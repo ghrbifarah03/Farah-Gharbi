@@ -1,94 +1,62 @@
 pipeline {
     agent any
+    triggers { githubPush() }
+    environment {
+        IMAGE = "ghrbifarah/backend-app:${BUILD_NUMBER}"
+    }
     stages {
-        //1 Git
         stage('Checkout') {
             steps {
-                git branch: 'main',
-                    credentialsId: 'github-creds',
+                git branch: 'main', credentialsId: 'github-creds',
                     url: 'https://github.com/ghrbifarah03/Farah-Gharbi.git'
             }
         }
-        //2 Build
         stage('Build Maven') {
-            steps {
-                dir('backend/backend') {
-                    sh 'mvn package -DskipTests'
-                }
-            }
+            steps { dir('backend/backend') { sh 'mvn package -DskipTests' } }
         }
-        //3 Lancement du conteneur MySQL
-        stage('Deploy MySQL') {
+        stage('MySQL de test') {
             steps {
-                sh 'docker network create app-net || true'
                 sh 'docker rm -f mysql || true'
-                sh '''docker run -d --name mysql --network app-net -p 3306:3306 \
-                      -e MYSQL_ROOT_PASSWORD=root \
-                      -e MYSQL_DATABASE=test_db \
-                      mysql'''
-                sh 'sleep 30'
+                sh 'docker run -d --name mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test_db mysql'
+                sh 'timeout 90 sh -c "until docker exec mysql mysqladmin ping -h127.0.0.1 -uroot -proot --silent; do sleep 2; done"'
             }
         }
-        //4 Test unitaire
         stage('Test unitaire') {
-            steps {
-                dir('backend/backend') {
-                    sh 'mvn test'
-                }
-            }
+            steps { dir('backend/backend') { sh 'mvn test' } }
         }
-        //5 Qualité de code (SonarQube)
-        stage('Qualité de code (SonarQube)') {
+        stage('Quality Gate SonarQube') {
             steps {
                 dir('backend/backend') {
                     withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
-                        sh 'mvn sonar:sonar -Dsonar.host.url=http://localhost:9000 -Dsonar.token=$SONAR_TOKEN'
+                        sh 'mvn sonar:sonar -Dsonar.host.url=http://localhost:9000 -Dsonar.token=$SONAR_TOKEN -Dsonar.qualitygate.wait=true'
                     }
                 }
             }
         }
-        //6 Création de l'image Docker
         stage('Docker Build') {
-            steps {
-                dir('backend/backend') {
-                    sh 'docker build -t backend-app:latest .'
-                }
-            }
+            steps { dir('backend/backend') { sh 'docker build -t $IMAGE .' } }
         }
-        //7 Publication de l'image Docker
         stage('Docker Push') {
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
                         usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
-                    sh 'docker tag backend-app:latest ghrbifarah/backend-app:latest'
-                    sh 'docker push ghrbifarah/backend-app:latest'
-                    sh 'docker tag mysql:latest ghrbifarah/mysql:latest'
-                    sh 'docker push ghrbifarah/mysql:latest'
+                    sh 'docker push $IMAGE'
                 }
             }
         }
-
-        //8 Déploiement du backend
-        stage('Deploy backend-app') {
+        stage('Deploy Kubernetes') {
             steps {
-                sh 'docker stop backend-app || true'
-                sh 'docker rm backend-app || true'
-                sh 'docker pull ghrbifarah/backend-app:latest'
-                sh '''docker run -d --name backend-app --network app-net -p 8080:8080 \
-                      -e SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/test_db \
-                      -e SPRING_DATASOURCE_USERNAME=root \
-                      -e SPRING_DATASOURCE_PASSWORD=root \
-                      ghrbifarah/backend-app:latest'''
+                withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+                    sh 'kubectl apply -f k8s-app/backend/configmap.yaml -f k8s-app/backend/service.yaml'
+                    sh 'sed "s|IMAGE_TAG|$BUILD_NUMBER|" k8s-app/backend/deployment.yaml | kubectl apply -f -'
+                    sh 'kubectl rollout status deployment/spring-backend -n devops --timeout=300s'
+                    sh 'kubectl get pods -n devops'
+                }
             }
         }
-        //9 Vérification du déploiement
-        stage('Verify') {
-            steps {
-                sh 'sleep 20'
-                sh 'docker ps'
-                sh 'docker logs backend-app'
-            }
-        }
+    }
+    post {
+        always { sh 'docker rm -f mysql || true' }
     }
 }
