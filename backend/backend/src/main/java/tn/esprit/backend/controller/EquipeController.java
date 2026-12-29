@@ -12,7 +12,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/equipe")
 @AllArgsConstructor
-@CrossOrigin("http://localhost:4200")
+@CrossOrigin({"http://localhost:4200", "http://localhost:30080"})
 public class EquipeController {
 
     IEquipeService equipeService;
